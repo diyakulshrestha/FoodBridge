@@ -2,15 +2,17 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>Admin Control Panel - FoodShare</title>
+    <title>Admin Control Panel | FoodBridge</title>
     <link rel="stylesheet" th:href="@{/css/style.css}">
 </head>
 <body>
 <nav class="navbar">
-    <span class="navbar-brand">🛡️ Admin Control Panel</span>
+    <span class="navbar-brand"><a th:href="@{/}" style="color: inherit; text-decoration: none;">🌱 FoodBridge</a> — Admin Control Panel</span>
     <form th:action="@{/logout}" method="post"><button class="btn btn-light">Logout</button></form>
 </nav>
 <div class="container">
+    <div th:if="${param.denied}" class="alert alert-danger">Access denied for your current role. Please logout to switch accounts.</div>
+    <div th:if="${errorMsg}" class="alert alert-danger" th:text="${errorMsg}"></div>
     <!-- Environmental & Social Impact Calculator Cards -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-bottom: 30px;">
         <div class="card text-center" style="margin-bottom: 0;">
@@ -94,6 +96,7 @@
                     <th>Donor</th>
                     <th>NGO</th>
                     <th>Food & Dietary Tag</th>
+                    <th>Expires In</th>
                     <th>Status</th>
                     <th>OTPs (Pickup / Delivery)</th>
                     <th>Assign Volunteer</th>
@@ -108,17 +111,18 @@
                         <strong th:text="${d.foodType + ' (' + d.quantity + ')'}"></strong><br>
                         <span th:if="${d.dietaryType != null}" class="badge" th:text="${d.dietaryType}" style="font-size: 0.75rem;"></span>
                     </td>
+                    <td><span class="countdown-timer badge" th:data-expiry="${d.availableUntilEpochMillis}" th:data-status="${d.status}">Calculating...</span></td>
                     <td><span class="badge" th:text="${d.status}"></span></td>
                     <td>
                         <span th:if="${d.pickupOtp != null}" th:text="${d.pickupOtp + ' / ' + d.deliveryOtp}" style="font-weight: 700; color: #1e8449;"></span>
                         <span th:if="${d.pickupOtp == null}">-</span>
                     </td>
                     <td>
-                        <form th:if="${d.status == 'REQUESTED'}" th:action="@{/admin/assign/{id}(id=${d.id})}" method="post" style="display: flex; gap: 8px;">
+                        <form th:if="${d.status == 'REQUESTED' or d.status == 'APPROVED'}" th:action="@{/admin/assign/{id}(id=${d.id})}" method="post" style="display: flex; gap: 8px;">
                             <select name="volunteerId" style="width: 160px; padding: 6px;" required>
                                 <option th:each="v : ${volunteers}" th:value="${v.id}" th:text="${v.name}"></option>
                             </select>
-                            <button class="btn btn-primary btn-sm">Assign</button>
+                            <button class="btn btn-primary btn-sm expire-action-btn">Assign</button>
                         </form>
                         <span th:if="${d.volunteer != null}" th:text="${'Assigned: ' + d.volunteer.name}" style="font-weight: 600;"></span>
                     </td>
@@ -173,6 +177,8 @@
     userSearch.addEventListener("input", filterUsers);
     roleFilter.addEventListener("change", filterUsers);
 </script>
+
+<script th:src="@{/js/countdown.js}"></script>
 
 </body>
 </html>

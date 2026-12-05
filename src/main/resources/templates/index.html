@@ -24,9 +24,16 @@
             <a href="#about">About Us</a>
         </div>
 
-        <div class="home-nav-actions">
+        <div class="home-nav-actions" th:if="${!isLoggedIn}">
             <a th:href="@{/login}" class="home-login">Login</a>
             <a th:href="@{/register}" class="home-register">Get Started</a>
+        </div>
+
+        <div class="home-nav-actions" th:if="${isLoggedIn}">
+            <a th:href="@{/dashboard}" class="home-register">Go to Dashboard</a>
+            <form th:action="@{/logout}" method="post" style="margin: 0;">
+                <button type="submit" class="logout-btn">Logout</button>
+            </form>
         </div>
     </nav>
 
@@ -103,21 +110,27 @@
     <!-- Mission Strip -->
     <section class="mission-strip">
         <div>
-            <span class="mission-icon">🍃</span>
-            <strong>Less Waste</strong>
-            <p>Give surplus food a second chance.</p>
+            <span class="mission-icon">🍽️</span>
+            <strong th:text="${totalMeals}">0</strong>
+            <p>Meals Rescued</p>
         </div>
 
         <div>
-            <span class="mission-icon">🤝</span>
-            <strong>More Sharing</strong>
-            <p>Connect donors with those in need.</p>
+            <span class="mission-icon">⚖️</span>
+            <strong th:text="${foodSavedKg + ' kg'}">0 kg</strong>
+            <p>Surplus Food Saved</p>
         </div>
 
         <div>
-            <span class="mission-icon">💚</span>
-            <strong>Stronger Communities</strong>
-            <p>Make a meaningful difference together.</p>
+            <span class="mission-icon">🌍</span>
+            <strong th:text="${co2PreventedKg + ' kg'}">0 kg</strong>
+            <p>CO₂ Emissions Prevented</p>
+        </div>
+
+        <div>
+            <span class="mission-icon">✅</span>
+            <strong th:text="${totalDeliveries}">0</strong>
+            <p>Completed Deliveries</p>
         </div>
     </section>
 

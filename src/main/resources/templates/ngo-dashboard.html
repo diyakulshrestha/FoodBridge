@@ -7,12 +7,14 @@
 </head>
 <body class="ngo-page">
 <nav class="navbar">
-    <span class="navbar-brand">🏢 NGO Portal — <span th:text="${user.name}"></span></span>
+    <span class="navbar-brand"><a th:href="@{/}" style="color: inherit; text-decoration: none;">🌱 FoodBridge</a> — NGO Portal (<span th:text="${user.name}"></span>) <span class="badge" style="background: #eafaf1; color: #1e8449; margin-left: 10px;" th:text="${'⭐ ' + user.points + ' pts'}">⭐ 0 pts</span></span>
     <form th:action="@{/logout}" method="post"><button class="btn btn-light">Logout</button></form>
 </nav>
 
 <div class="container ngo-container">
 
+    <div th:if="${param.denied}" class="alert alert-danger">Access denied for your current role. Please logout to switch accounts.</div>
+    <div th:if="${successMsg}" class="alert alert-success" th:text="${successMsg}"></div>
     <div th:if="${errorMsg}" class="alert alert-danger" th:text="${errorMsg}"></div>
 
     <!-- NGO Welcome Banner -->
@@ -66,10 +68,10 @@
                     <td th:text="${d.allergens}"></td>
                     <td th:text="${d.quantity}"></td>
                     <td th:text="${d.pickupLocation}"></td>
-                    <td><span class="countdown-timer badge" th:data-expiry="${d.availableUntil}">Calculating...</span></td>
+                    <td><span class="countdown-timer badge" th:data-expiry="${d.availableUntilEpochMillis}" th:data-status="${d.status}">Calculating...</span></td>
                     <td>
                         <form th:action="@{/ngo/request/{id}(id=${d.id})}" method="post">
-                            <button class="btn btn-primary btn-sm">Request Food</button>
+                            <button class="btn btn-primary btn-sm expire-action-btn">Request Food</button>
                         </form>
                     </td>
                 </tr>
@@ -86,11 +88,11 @@
                 <tr th:each="r : ${myRequests}">
                     <td th:text="${r.foodType}"></td>
                     <td th:text="${r.quantity}"></td>
-                    <td><span class="countdown-timer badge" th:data-expiry="${r.availableUntil}">Calculating...</span></td>
+                    <td><span class="countdown-timer badge" th:data-expiry="${r.availableUntilEpochMillis}" th:data-status="${r.status}">Calculating...</span></td>
                     <td>
     <span class="badge" th:text="${r.status}"></span>
 
-    <div class="donation-timeline">
+    <div class="donation-timeline" th:if="${r.status != 'EXPIRED'}">
 
         <!-- Available -->
         <div class="timeline-step"
@@ -101,7 +103,7 @@
 
         <!-- Requested -->
         <div class="timeline-step"
-             th:classappend="${r.status == 'REQUESTED' ? 'current' : (r.status == 'ALLOCATED' or r.status == 'PICKED_UP' or r.status == 'DELIVERED' ? 'done' : '')}">
+             th:classappend="${r.status == 'REQUESTED' ? 'current' : (r.status == 'APPROVED' or r.status == 'ALLOCATED' or r.status == 'PICKED_UP' or r.status == 'DELIVERED' ? 'done' : '')}">
             <span class="timeline-dot"></span>
             <small>Requested</small>
         </div>
@@ -131,34 +133,14 @@
 </td>
                     <td th:text="${r.volunteer != null ? r.volunteer.name : 'Awaiting Volunteer'}"></td>
                     <td>
-                        <strong th:if="${r.deliveryOtp != null and r.status != 'DELIVERED'}" th:text="${r.deliveryOtp}" style="font-size: 1.1rem; color: #1e8449; letter-spacing: 2px;"></strong>
-                        <span th:if="${r.deliveryOtp == null or r.status == 'DELIVERED'}">-</span>
+                        <strong th:if="${r.deliveryOtp != null and r.status != 'DELIVERED' and r.status != 'EXPIRED'}" th:text="${r.deliveryOtp}" style="font-size: 1.1rem; color: #1e8449; letter-spacing: 2px;"></strong>
+                        <span th:if="${r.deliveryOtp == null or r.status == 'DELIVERED' or r.status == 'EXPIRED'}">-</span>
                     </td>
                 </tr>
             </tbody>
         </table>
     </div>
 </div>
-<script>
-    function updateCountdowns() {
-        const now = new Date().getTime();
-        document.querySelectorAll('.countdown-timer').forEach(el => {
-            const expiryStr = el.getAttribute('data-expiry');
-            if (!expiryStr) { el.textContent = 'No Limit'; return; }
-            const diff = new Date(expiryStr).getTime() - now;
-            if (diff <= 0) {
-                el.textContent = '⚠️ EXPIRED';
-                el.style.backgroundColor = '#fadbd8'; el.style.color = '#922b21';
-            } else {
-                const h = Math.floor(diff / 3600000);
-                const m = Math.floor((diff % 3600000) / 60000);
-                const s = Math.floor((diff % 60000) / 1000);
-                el.textContent = `⏳ ${h}h ${m}m ${s}s`;
-                if (h < 1) { el.style.backgroundColor = '#fadbd8'; el.style.color = '#922b21'; }
-            }
-        });
-    }
-    setInterval(updateCountdowns, 1000); updateCountdowns();
-</script>
+<script th:src="@{/js/countdown.js}"></script>
 </body>
 </html>

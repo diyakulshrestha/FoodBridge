@@ -39,12 +39,21 @@ public class WorkflowController {
         return String.format("%04d", new Random().nextInt(10000));
     }
 
-    // 1. AUTOMATIC EXPIRY SAFETY LOCK (Flags expired items so spoiled food cannot be requested)
+    private static final Set<String> EXPIRABLE_STATUSES = Set.of(
+            "AVAILABLE", "REQUESTED", "APPROVED", "ALLOCATED"
+    );
+
+    private boolean isDonationExpired(FoodDonation d, LocalDateTime now) {
+        return "EXPIRED".equals(d.getStatus())
+                || (d.getAvailableUntil() != null && !d.getAvailableUntil().isAfter(now));
+    }
+
+    // 1. AUTOMATIC EXPIRY SAFETY LOCK (Flags expired items so spoiled food cannot be requested or claimed)
     private void lockExpiredDonations() {
         LocalDateTime now = LocalDateTime.now();
         List<FoodDonation> activeItems = donationRepository.findAll().stream()
-                .filter(d -> d.getStatus().equals("AVAILABLE") || d.getStatus().equals("REQUESTED"))
-                .filter(d -> d.getAvailableUntil() != null && d.getAvailableUntil().isBefore(now))
+                .filter(d -> EXPIRABLE_STATUSES.contains(d.getStatus()))
+                .filter(d -> d.getAvailableUntil() != null && !d.getAvailableUntil().isAfter(now))
                 .collect(Collectors.toList());
 
         if (!activeItems.isEmpty()) {
@@ -54,8 +63,7 @@ public class WorkflowController {
     }
 
     // 2. ENVIRONMENTAL & SOCIAL IMPACT CALCULATOR
-    private Map<String, Object> calculateImpactMetrics() {
-        List<FoodDonation> delivered = donationRepository.findByStatus("DELIVERED");
+    public static Map<String, Object> calculateImpactMetrics(List<FoodDonation> delivered) {
         int totalMeals = 0;
         Pattern numberPattern = Pattern.compile("\\d+");
 
@@ -79,6 +87,10 @@ public class WorkflowController {
         stats.put("foodSavedKg", foodSavedKg);
         stats.put("co2PreventedKg", co2PreventedKg);
         return stats;
+    }
+
+    private Map<String, Object> calculateImpactMetrics() {
+        return calculateImpactMetrics(donationRepository.findByStatus("DELIVERED"));
     }
 
     // 3. VOLUNTEER GAMIFICATION LEADERBOARD
@@ -106,7 +118,7 @@ public class WorkflowController {
         donation.setDonor(getLoggedInUser(auth));
         LocalDateTime now = LocalDateTime.now();
         donation.setPreparationTime(now);
-        donation.setAvailableUntil(now.plusHours(validHours));
+        donation.setAvailableUntil(now.plusHours(Math.max(1, validHours)));
         donation.setStatus("AVAILABLE");
         donationRepository.save(donation);
         return "redirect:/donor/dashboard";
@@ -116,7 +128,7 @@ public class WorkflowController {
     public String approveDonation(@PathVariable Long id,
                                   Authentication auth,
                                   RedirectAttributes redirectAttributes) {
-
+        lockExpiredDonations();
         FoodDonation donation = donationRepository.findById(id).orElseThrow();
         User donor = getLoggedInUser(auth);
 
@@ -126,6 +138,16 @@ public class WorkflowController {
 
             redirectAttributes.addFlashAttribute("errorMsg",
                     "You are not allowed to approve this donation.");
+            return "redirect:/donor/dashboard";
+        }
+
+        if (isDonationExpired(donation, LocalDateTime.now())) {
+            if (!"EXPIRED".equals(donation.getStatus())) {
+                donation.setStatus("EXPIRED");
+                donationRepository.save(donation);
+            }
+            redirectAttributes.addFlashAttribute("errorMsg",
+                    "This donation has expired and can no longer be approved.");
             return "redirect:/donor/dashboard";
         }
 
@@ -162,8 +184,11 @@ public class WorkflowController {
     public String ngoDashboard(@RequestParam(required = false) String keyword, Model model, Authentication auth) {
         lockExpiredDonations();
         User ngo = getLoggedInUser(auth);
+        LocalDateTime now = LocalDateTime.now();
 
-        List<FoodDonation> available = donationRepository.findByStatus("AVAILABLE");
+        List<FoodDonation> available = donationRepository.findByStatus("AVAILABLE").stream()
+                .filter(d -> !isDonationExpired(d, now))
+                .collect(Collectors.toList());
         if (keyword != null && !keyword.isBlank()) {
             String search = keyword.toLowerCase().trim();
             available = available.stream()
@@ -184,13 +209,22 @@ public class WorkflowController {
     public String requestDonation(@PathVariable Long id, Authentication auth, RedirectAttributes redirectAttributes) {
         lockExpiredDonations();
         FoodDonation donation = donationRepository.findById(id).orElseThrow();
-        if (!donation.getStatus().equals("AVAILABLE")) {
-            redirectAttributes.addFlashAttribute("errorMsg", "Sorry, this donation is no longer available or has expired.");
+        if (isDonationExpired(donation, LocalDateTime.now())) {
+            if (!"EXPIRED".equals(donation.getStatus())) {
+                donation.setStatus("EXPIRED");
+                donationRepository.save(donation);
+            }
+            redirectAttributes.addFlashAttribute("errorMsg", "Sorry, this donation has expired and cannot be requested.");
+            return "redirect:/ngo/dashboard";
+        }
+        if (!"AVAILABLE".equals(donation.getStatus())) {
+            redirectAttributes.addFlashAttribute("errorMsg", "Sorry, this donation is no longer available.");
             return "redirect:/ngo/dashboard";
         }
         donation.setNgo(getLoggedInUser(auth));
         donation.setStatus("REQUESTED");
         donationRepository.save(donation);
+        redirectAttributes.addFlashAttribute("successMsg", "Food donation requested successfully! Waiting for donor approval.");
         return "redirect:/ngo/dashboard";
     }
 
@@ -212,8 +246,21 @@ public String adminDashboard(Model model) {
 
 
     @PostMapping("/admin/assign/{donationId}")
-    public String assignVolunteer(@PathVariable Long donationId, @RequestParam Long volunteerId) {
+    public String assignVolunteer(@PathVariable Long donationId, @RequestParam Long volunteerId, RedirectAttributes redirectAttributes) {
+        lockExpiredDonations();
         FoodDonation donation = donationRepository.findById(donationId).orElseThrow();
+        if (isDonationExpired(donation, LocalDateTime.now())) {
+            if (!"EXPIRED".equals(donation.getStatus())) {
+                donation.setStatus("EXPIRED");
+                donationRepository.save(donation);
+            }
+            redirectAttributes.addFlashAttribute("errorMsg", "Cannot assign volunteer to an expired donation.");
+            return "redirect:/admin/dashboard";
+        }
+        if (!"REQUESTED".equals(donation.getStatus()) && !"APPROVED".equals(donation.getStatus())) {
+            redirectAttributes.addFlashAttribute("errorMsg", "This donation cannot be assigned right now.");
+            return "redirect:/admin/dashboard";
+        }
         User volunteer = userRepository.findById(volunteerId).orElseThrow();
 
         donation.setVolunteer(volunteer);
@@ -253,12 +300,14 @@ public String adminDashboard(Model model) {
     public String volunteerDashboard(Model model, Authentication auth) {
         lockExpiredDonations();
         User volunteer = getLoggedInUser(auth);
+        LocalDateTime now = LocalDateTime.now();
         List<FoodDonation> allTasks = donationRepository.findByVolunteer(volunteer);
 
         List<FoodDonation> optimizedRoute = allTasks.stream()
-                .filter(t -> !t.getStatus().equals("DELIVERED") && !t.getStatus().equals("EXPIRED"))
+                .filter(t -> !"DELIVERED".equals(t.getStatus()) && !"EXPIRED".equals(t.getStatus()))
+                .filter(t -> "PICKED_UP".equals(t.getStatus()) || !isDonationExpired(t, now))
                 .sorted(Comparator
-                        .comparing((FoodDonation d) -> d.getStatus().equals("PICKED_UP") ? 0 : 1)
+                        .comparing((FoodDonation d) -> "PICKED_UP".equals(d.getStatus()) ? 0 : 1)
                         .thenComparing(FoodDonation::getAvailableUntil, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(FoodDonation::getPickupLocation, String.CASE_INSENSITIVE_ORDER))
                 .collect(Collectors.toList());
@@ -272,9 +321,9 @@ public String adminDashboard(Model model) {
             FoodDonation task = optimizedRoute.get(i);
             task.setRouteSequence(i + 1);
 
-            String nextStopAddress = task.getStatus().equals("ALLOCATED")
+            String nextStopAddress = "ALLOCATED".equals(task.getStatus())
                     ? task.getPickupLocation()
-                    : task.getNgo().getAddress();
+                    : (task.getNgo() != null ? task.getNgo().getAddress() : null);
 
             if (nextStopAddress != null && !nextStopAddress.isBlank()) {
                 waypoints.add(URLEncoder.encode(nextStopAddress, StandardCharsets.UTF_8));
@@ -285,10 +334,16 @@ public String adminDashboard(Model model) {
                 ? "https://google.com" + "/maps/dir/" + String.join("/", waypoints)
                 : null;
 
-        List<FoodDonation> openPickups = donationRepository.findByStatus("APPROVED");
+        List<FoodDonation> openPickups = donationRepository.findByStatus("APPROVED").stream()
+                .filter(d -> !isDonationExpired(d, now))
+                .collect(Collectors.toList());
 
         List<FoodDonation> completedTasks = allTasks.stream()
-                .filter(t -> t.getStatus().equals("DELIVERED"))
+                .filter(t -> "DELIVERED".equals(t.getStatus()))
+                .collect(Collectors.toList());
+
+        List<FoodDonation> expiredTasks = allTasks.stream()
+                .filter(t -> "EXPIRED".equals(t.getStatus()))
                 .collect(Collectors.toList());
 
         model.addAttribute("user", volunteer);
@@ -296,14 +351,24 @@ public String adminDashboard(Model model) {
         model.addAttribute("fullRouteUrl", fullRouteUrl);
         model.addAttribute("openPickups", openPickups);
         model.addAttribute("completedTasks", completedTasks);
+        model.addAttribute("expiredTasks", expiredTasks);
         model.addAttribute("leaderboard", getVolunteerLeaderboard());
         return "volunteer-dashboard";
     }
 
     @PostMapping("/volunteer/claim/{id}")
     public String claimPickup(@PathVariable Long id, Authentication auth, RedirectAttributes redirectAttributes) {
+        lockExpiredDonations();
         FoodDonation donation = donationRepository.findById(id).orElseThrow();
-        if (donation.getStatus().equals("APPROVED") && donation.getVolunteer() == null) {
+        if (isDonationExpired(donation, LocalDateTime.now())) {
+            if (!"EXPIRED".equals(donation.getStatus())) {
+                donation.setStatus("EXPIRED");
+                donationRepository.save(donation);
+            }
+            redirectAttributes.addFlashAttribute("errorMsg", "Sorry, this donation has expired and cannot be claimed.");
+            return "redirect:/volunteer/dashboard";
+        }
+        if ("APPROVED".equals(donation.getStatus()) && donation.getVolunteer() == null) {
             donation.setVolunteer(getLoggedInUser(auth));
             donation.setStatus("ALLOCATED");
             donation.setPickupOtp(generateOtp());
@@ -318,7 +383,16 @@ public String adminDashboard(Model model) {
 
     @PostMapping("/volunteer/verify-pickup/{id}")
     public String verifyPickup(@PathVariable Long id, @RequestParam String otp, RedirectAttributes redirectAttributes) {
+        lockExpiredDonations();
         FoodDonation donation = donationRepository.findById(id).orElseThrow();
+        if (isDonationExpired(donation, LocalDateTime.now())) {
+            if (!"EXPIRED".equals(donation.getStatus())) {
+                donation.setStatus("EXPIRED");
+                donationRepository.save(donation);
+            }
+            redirectAttributes.addFlashAttribute("errorMsg", "This donation has expired and can no longer be picked up.");
+            return "redirect:/volunteer/dashboard";
+        }
         if (donation.getPickupOtp() != null && donation.getPickupOtp().equals(otp.trim())) {
             donation.setStatus("PICKED_UP");
             donationRepository.save(donation);

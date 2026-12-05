@@ -17,6 +17,7 @@
 
         <div class="donor-nav-right">
             <span>Welcome, <strong th:text="${user.name}">Donor</strong></span>
+            <span class="badge" style="background: #eafaf1; color: #1e8449;" th:text="${'⭐ ' + user.points + ' pts'}">⭐ 0 pts</span>
 
             <form th:action="@{/logout}" method="post">
                 <button type="submit" class="logout-btn">Logout</button>
@@ -25,6 +26,10 @@
     </nav>
 
     <main class="donor-container">
+
+        <div th:if="${param.denied}" class="alert alert-danger">Access denied for your current role. Please logout to switch accounts.</div>
+        <div th:if="${successMsg}" class="alert alert-success" th:text="${successMsg}"></div>
+        <div th:if="${errorMsg}" class="alert alert-danger" th:text="${errorMsg}"></div>
 
         <!-- Welcome Section -->
         <section class="donor-welcome">
@@ -132,6 +137,7 @@
                             <th>Allergens</th>
                             <th>Quantity</th>
                             <th>Pickup Location</th>
+                            <th>Expires In</th>
                             <th>Status</th>
                             <th>Donation Progress</th>
                             <th>OTP / Certificate</th>
@@ -151,21 +157,27 @@
                             <td th:text="${d.pickupLocation}">Address</td>
 
                             <td>
+                                <span class="countdown-timer badge"
+                                      th:data-expiry="${d.availableUntilEpochMillis}"
+                                      th:data-status="${d.status}">Calculating...</span>
+                            </td>
+
+                            <td>
     <span class="status-label"
           th:text="${d.status}">PENDING</span>
 </td>
 
 <td>
-    <div class="donation-timeline">
+    <div class="donation-timeline" th:if="${d.status != 'EXPIRED'}">
 
         <div class="timeline-step"
-             th:classappend="${d.status == 'AVAILABLE' or d.status == 'REQUESTED' or d.status == 'ALLOCATED' or d.status == 'PICKED_UP' or d.status == 'DELIVERED' ? 'done' : ''}">
+             th:classappend="${d.status == 'AVAILABLE' or d.status == 'REQUESTED' or d.status == 'APPROVED' or d.status == 'ALLOCATED' or d.status == 'PICKED_UP' or d.status == 'DELIVERED' ? 'done' : ''}">
             <div class="timeline-dot"></div>
             <span class="timeline-label">Available</span>
         </div>
 
         <div class="timeline-step"
-             th:classappend="${d.status == 'REQUESTED' or d.status == 'ALLOCATED' or d.status == 'PICKED_UP' or d.status == 'DELIVERED' ? 'done' : ''}">
+             th:classappend="${d.status == 'REQUESTED' or d.status == 'APPROVED' or d.status == 'ALLOCATED' or d.status == 'PICKED_UP' or d.status == 'DELIVERED' ? 'done' : ''}">
             <div class="timeline-dot"></div>
             <span class="timeline-label">Requested</span>
         </div>
@@ -189,6 +201,7 @@
         </div>
 
     </div>
+    <span th:if="${d.status == 'EXPIRED'}" style="color: #922b21; font-weight: 600;">Expired</span>
 </td>
 
                             
@@ -198,7 +211,7 @@
           th:action="@{/donor/approve/{id}(id=${d.id})}"
           method="post">
 
-        <button type="submit" class="donation-submit">
+        <button type="submit" class="donation-submit expire-action-btn">
             Approve Request
         </button>
     </form>
@@ -227,7 +240,7 @@
                         </tr>
 
                         <tr th:if="${#lists.isEmpty(donations)}">
-                            <td colspan="6" class="empty-donations">
+                            <td colspan="8" class="empty-donations">
                                 🍃 You haven't posted any donations yet.
                                 Your first donation can make a difference!
                             </td>
@@ -242,6 +255,8 @@
     <footer class="donor-footer">
         Made with 💚 by FoodBridge | Share • Save • Serve
     </footer>
+
+    <script th:src="@{/js/countdown.js}"></script>
 
 </body>
 </html>

@@ -74,6 +74,18 @@
                     Registration successful! Please log in.
                 </div>
 
+                <!-- Logout Message -->
+                <div th:if="${param.logout}"
+                     class="alert alert-success">
+                    You have been logged out successfully.
+                </div>
+
+                <!-- Session Expired Message -->
+                <div th:if="${param.expired}"
+                     class="alert alert-danger">
+                    Your session expired. Please sign in again.
+                </div>
+
 
                 <!-- Login Error Message -->
                 <div th:if="${param.error}"

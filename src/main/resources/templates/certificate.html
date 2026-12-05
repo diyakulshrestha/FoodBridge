@@ -2,7 +2,7 @@
 <html xmlns:th="http://thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>Certificate of Appreciation - FoodShare</title>
+    <title>Certificate of Appreciation | FoodBridge</title>
     <style>
         body { font-family: 'Georgia', serif; background-color: #f4f7f6; padding: 40px; text-align: center; }
         .cert-border { max-width: 800px; margin: 0 auto; background: white; padding: 50px; border: 12px double #1e8449; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
@@ -23,12 +23,12 @@
     <div class="donor-name" th:text="${donation.donor.name}">Donor Name</div>
     <div class="details">
         For generously donating <strong th:text="${donation.foodType + ' (' + donation.quantity + ')'}"></strong><br>
-        successfully redistributed to <strong th:text="${donation.ngo.name}">NGO Name</strong><br>
-        via volunteer <strong th:text="${donation.volunteer.name}">Volunteer Name</strong>.
+        successfully redistributed to <strong th:text="${donation.ngo != null ? donation.ngo.name : '-'}">NGO Name</strong><br>
+        via volunteer <strong th:text="${donation.volunteer != null ? donation.volunteer.name : '-'}">Volunteer Name</strong>.
     </div>
     <div class="footer">
-        <div>Certificate ID: <strong th:text="${'FS-' + donation.id}"></strong></div>
-        <div>Verified by FoodShare Platform</div>
+        <div>Certificate ID: <strong th:text="${'FB-' + donation.id}"></strong></div>
+        <div>Verified by FoodBridge Platform</div>
     </div>
 </div>
 <div class="no-print">

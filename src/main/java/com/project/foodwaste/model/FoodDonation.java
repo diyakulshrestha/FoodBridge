@@ -2,6 +2,7 @@ package com.project.foodwaste.model;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Entity
 @Table(name = "food_donations")
@@ -100,5 +101,19 @@ public class FoodDonation {
 
     public String getAllergens() { return allergens; }
     public void setAllergens(String allergens) { this.allergens = allergens; }
+
+    @Transient
+    public Long getAvailableUntilEpochMillis() {
+        if (availableUntil == null) {
+            return null;
+        }
+        return availableUntil.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+    }
+
+    @Transient
+    public boolean isExpired() {
+        return "EXPIRED".equals(status)
+                || (availableUntil != null && !availableUntil.isAfter(LocalDateTime.now()));
+    }
 
 }

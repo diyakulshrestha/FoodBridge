@@ -5,6 +5,7 @@ import com.project.foodwaste.model.User;
 import com.project.foodwaste.repository.DonationRepository;
 import com.project.foodwaste.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Controller;
@@ -25,31 +26,33 @@ public class AuthController {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
-    @GetMapping("/")
-    public String home(Model model) {
-        List<FoodDonation> delivered = donationRepository.findByStatus("DELIVERED");
-        int totalMeals = 0;
-        for (FoodDonation d : delivered) {
-            String digits = d.getQuantity() != null ? d.getQuantity().replaceAll("[^0-9]", "") : "";
-            totalMeals += digits.isEmpty() ? 10 : Integer.parseInt(digits);
-        }
-        double foodSavedKg = Math.round(totalMeals * 0.4 * 10.0) / 10.0;
-        double co2PreventedKg = Math.round(foodSavedKg * 2.5 * 10.0) / 10.0;
+    private boolean isAuthenticated(Authentication authentication) {
+        return authentication != null
+                && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken);
+    }
 
-        model.addAttribute("totalDeliveries", delivered.size());
-        model.addAttribute("totalMeals", totalMeals);
-        model.addAttribute("foodSavedKg", foodSavedKg);
-        model.addAttribute("co2PreventedKg", co2PreventedKg);
+    @GetMapping("/")
+    public String home(Model model, Authentication authentication) {
+        List<FoodDonation> delivered = donationRepository.findByStatus("DELIVERED");
+        model.addAllAttributes(WorkflowController.calculateImpactMetrics(delivered));
+        model.addAttribute("isLoggedIn", isAuthenticated(authentication));
         return "index";
     }
 
     @GetMapping("/login")
-    public String login() {
+    public String login(Authentication authentication) {
+        if (isAuthenticated(authentication)) {
+            return "redirect:/dashboard";
+        }
         return "login";
     }
 
     @GetMapping("/register")
-    public String showRegisterForm(Model model) {
+    public String showRegisterForm(Model model, Authentication authentication) {
+        if (isAuthenticated(authentication)) {
+            return "redirect:/dashboard";
+        }
         model.addAttribute("user", new User());
         return "register";
     }
@@ -76,16 +79,18 @@ public class AuthController {
     }
 
     @GetMapping("/dashboard")
-    public String defaultDashboard(Authentication authentication) {
-        if (authentication == null || authentication.getAuthorities().isEmpty()) {
+    public String defaultDashboard(Authentication authentication,
+                                   @RequestParam(required = false) String denied) {
+        if (!isAuthenticated(authentication) || authentication.getAuthorities().isEmpty()) {
             return "redirect:/login";
         }
+        String suffix = denied != null ? "?denied" : "";
         String role = authentication.getAuthorities().iterator().next().getAuthority();
         return switch (role) {
-            case "ROLE_DONOR" -> "redirect:/donor/dashboard";
-            case "ROLE_NGO" -> "redirect:/ngo/dashboard";
-            case "ROLE_VOLUNTEER" -> "redirect:/volunteer/dashboard";
-            case "ROLE_ADMIN" -> "redirect:/admin/dashboard";
+            case "ROLE_DONOR" -> "redirect:/donor/dashboard" + suffix;
+            case "ROLE_NGO" -> "redirect:/ngo/dashboard" + suffix;
+            case "ROLE_VOLUNTEER" -> "redirect:/volunteer/dashboard" + suffix;
+            case "ROLE_ADMIN" -> "redirect:/admin/dashboard" + suffix;
             default -> "redirect:/";
         };
     }
