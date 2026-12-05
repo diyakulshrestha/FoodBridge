@@ -13,6 +13,4 @@ FoodBridge is a software application designed to reduce food waste by connecting
 * *(Add your database or frameworks here, e.g., MySQL, Spring Boot, JDBC)*
 
 ## 🚀 Getting Started
-1. Clone the repository: `git clone https://github.com`
-2. Import the project into Eclipse (**File** > **Import** > **Existing Projects into Workspace**).
-3. Run the main application file.
+Live Project on https://foodbridge-1-2nup.onrender.com
