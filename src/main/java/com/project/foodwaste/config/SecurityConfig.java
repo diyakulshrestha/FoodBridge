@@ -21,7 +21,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/", "/register", "/login", "/css/**", "/js/**").permitAll()
+                .requestMatchers("/", "/register", "/login", "/css/**", "/js/**", "/error", "/favicon.ico").permitAll()
                 .requestMatchers("/donor/**").hasRole("DONOR")
                 .requestMatchers("/ngo/**").hasRole("NGO")
                 .requestMatchers("/volunteer/**").hasRole("VOLUNTEER")

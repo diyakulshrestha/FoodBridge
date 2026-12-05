@@ -30,7 +30,7 @@ public class AuthController {
         List<FoodDonation> delivered = donationRepository.findByStatus("DELIVERED");
         int totalMeals = 0;
         for (FoodDonation d : delivered) {
-            String digits = d.getQuantity().replaceAll("[^0-9]", "");
+            String digits = d.getQuantity() != null ? d.getQuantity().replaceAll("[^0-9]", "") : "";
             totalMeals += digits.isEmpty() ? 10 : Integer.parseInt(digits);
         }
         double foodSavedKg = Math.round(totalMeals * 0.4 * 10.0) / 10.0;
@@ -56,6 +56,20 @@ public class AuthController {
 
     @PostMapping("/register")
     public String registerUser(@ModelAttribute User user) {
+        String normalizedEmail = user.getEmail() == null ? "" : user.getEmail().trim().toLowerCase();
+        if (normalizedEmail.isEmpty() || userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
+            return "redirect:/register?error";
+        }
+        user.setEmail(normalizedEmail);
+
+        String role = user.getRole();
+        if (role == null || role.isBlank()) {
+            role = "ROLE_DONOR";
+        } else if (!role.startsWith("ROLE_")) {
+            role = "ROLE_" + role;
+        }
+        user.setRole(role);
+
         user.setPassword(passwordEncoder.encode(user.getPassword()));
         userRepository.save(user);
         return "redirect:/login?registered";
@@ -63,6 +77,9 @@ public class AuthController {
 
     @GetMapping("/dashboard")
     public String defaultDashboard(Authentication authentication) {
+        if (authentication == null || authentication.getAuthorities().isEmpty()) {
+            return "redirect:/login";
+        }
         String role = authentication.getAuthorities().iterator().next().getAuthority();
         return switch (role) {
             case "ROLE_DONOR" -> "redirect:/donor/dashboard";

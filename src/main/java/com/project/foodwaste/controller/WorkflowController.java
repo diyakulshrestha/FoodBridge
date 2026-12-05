@@ -32,7 +32,7 @@ public class WorkflowController {
     private UserRepository userRepository;
 
     private User getLoggedInUser(Authentication auth) {
-        return userRepository.findByEmail(auth.getName()).orElseThrow();
+        return userRepository.findByEmailIgnoreCase(auth.getName()).orElseThrow();
     }
 
     private String generateOtp() {

@@ -77,6 +77,10 @@
                     Fill in your details to get started.
                 </p>
 
+                <div th:if="${param.error}"
+                     class="alert alert-danger">
+                    An account with this email already exists. Please log in or use another email.
+                </div>
 
                 <form th:action="@{/register}"
                       th:object="${user}"
